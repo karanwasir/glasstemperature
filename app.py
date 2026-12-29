@@ -59,21 +59,48 @@ input{width:6em;border:1px solid #889}
 <section><h2>Motor</h2>
 <p>Temperature (°C) <b id="motor_temp">--</b></p>
 <p>Vibration <b id="vibration">--</b></p></section>
+<section style="grid-column:1/-1;text-align:center"><h2>Control access</h2>
+<div id="lockstate">Locked</div>
+<input id="pinbox" type="password" placeholder="PIN" autocomplete="off">
+<button id="unlockbtn">Unlock</button> <button id="lockbtn">Lock</button></section>
 </main>
 <script>
 const ONLINE = __ONLINE__;
-if (ONLINE) {
-  document.querySelectorAll('button,input').forEach(e => e.disabled = true);
-  note.textContent = 'View only. Controls work on the local network.';
+let pin = '', timer;
+// every button and input added to the sections above is locked automatically
+const controls = [...document.querySelectorAll('main button, main input')]
+  .filter(e => !['pinbox', 'unlockbtn', 'lockbtn'].includes(e.id));
+function setLock(open) {
+  controls.forEach(e => e.disabled = !open);
+  if (!open) pin = '';
+  lockstate.textContent = open ? 'Unlocked' : 'Locked';
+  lockbtn.disabled = !open;
+  unlockbtn.disabled = pinbox.disabled = open || ONLINE;
+  clearTimeout(timer);
+  if (open) timer = setTimeout(() => setLock(false), 300000);  // 5 minutes idle
 }
+function post(body) {
+  return fetch('/control', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+}
+unlockbtn.onclick = async () => {
+  const tried = pinbox.value;
+  pinbox.value = '';
+  if (!tried) return;
+  const r = await post({action: 'unlock', pin: tried});
+  if (!r.ok) return alert(await r.text());
+  pin = tried;
+  setLock(true);
+};
+lockbtn.onclick = () => setLock(false);
 async function send(action, value) {
-  const pin = prompt('Enter control PIN');
   if (!pin) return;
-  const r = await fetch('/control', {method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({action, value, pin})});
+  setLock(true);  // restart the idle timer
+  const r = await post({action, value, pin});
   if (!r.ok) alert(await r.text());
 }
+setLock(false);
+if (ONLINE) note.textContent = 'View only. Controls work on the local network.';
 async function refresh() {
   try {
     const d = await (await fetch('/data')).json();
