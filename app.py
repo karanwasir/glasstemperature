@@ -8,7 +8,8 @@ KEYS = ["running", "mode", "glasses", "per_minute", "heater_temp", "setpoint",
         "tds", "water_used", "motor_temp", "vibration"]
 data = {k: None for k in KEYS}
 last_update = 0
-control = None  # set by pi.py
+control = None  # set by the Pi program for local use
+queue, fails = [], []  # website commands waiting for the Pi, wrong PIN times
 
 PAGE = """
 <!doctype html>
@@ -100,7 +101,6 @@ async function send(action, value) {
   if (!r.ok) alert(await r.text());
 }
 setLock(false);
-if (ONLINE) note.textContent = 'View only. Controls work on the local network.';
 async function refresh() {
   try {
     const d = await (await fetch('/data')).json();
@@ -120,7 +120,7 @@ setInterval(refresh, 2000);
 
 @app.route("/")
 def home():
-    return PAGE.replace("__ONLINE__", "true" if ONLINE else "false")
+    return PAGE.replace("__ONLINE__", "false")
 
 @app.route("/data")
 def get_data():
@@ -137,10 +137,43 @@ def update():
         new["heater_temp"] = new["temperature"]
     data.update({k: new[k] for k in KEYS if k in new})
     last_update = time.time()
+    if not ONLINE:
+        return "OK"
+    # hand over commands; anything older than 10 seconds is thrown away
+    ready = [c for t, c in queue if time.time() - t < 10]
+    queue.clear()
+    return jsonify(ready)
+
+def online_control(msg):
+    pin = os.environ.get("CONTROL_PIN", "")
+    if len(pin) < 6:
+        return "Set CONTROL_PIN (6 or more characters) on Render", 403
+    fails[:] = [t for t in fails if time.time() - t < 300]
+    if len(fails) >= 5:
+        return "Too many wrong PINs. Wait 5 minutes", 429
+    if msg.get("pin") != pin:
+        fails.append(time.time())
+        return "Wrong PIN", 403
+    action, value = msg.get("action"), msg.get("value")
+    if action == "unlock":
+        return "OK"
+    if time.time() - last_update > 10:
+        return "Pi is offline, command not sent", 409
+    if action == "setpoint":
+        if not (str(value).isdigit() and int(value) <= 250):
+            return "Use a whole number from 0 to 250", 400
+    elif not (action in ("start", "stop") or
+              (action == "mode" and value in ("Auto", "Manual"))):
+        return "Unknown command", 400
+    if action == "stop":
+        queue.clear()  # stop cancels anything still waiting
+    queue.append((time.time(), {"action": action, "value": value}))
     return "OK"
 
 @app.route("/control", methods=["POST"])
 def do_control():
-    if ONLINE or control is None:
-        return "Controls work only on the local network", 403
+    if ONLINE:
+        return online_control(request.get_json())
+    if control is None:
+        return "Controls are not ready", 403
     return control(request.get_json())
