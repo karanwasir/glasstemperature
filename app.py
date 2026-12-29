@@ -101,6 +101,8 @@ def update():
     if not key or request.headers.get("X-Key") != key:
         return "Forbidden", 403
     new = request.get_json()
+         if "temperature" in new:
+        new["heater_temp"] = new["temperature"]
     data.update({k: new[k] for k in KEYS if k in new})
     last_update = time.time()
     return "OK"
