@@ -87,7 +87,7 @@ async function refresh() {
     }
   } catch (e) { link.textContent = 'No connection'; }
 }
-setInterval(refresh, 500);
+setInterval(refresh, 2000);
 </script>
 """
 
