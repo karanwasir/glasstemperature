@@ -58,7 +58,7 @@ input{width:6em;border:1px solid #889}
 <p>Water used (L) <b id="water_used">--</b></p></section>
 <section><h2>Motor</h2>
 <p>Temperature (°C) <b id="motor_temp">--</b></p>
-<p>Vibration (mm/s) <b id="vibration">--</b></p></section>
+<p>Vibration <b id="vibration">--</b></p></section>
 </main>
 <script>
 const ONLINE = __ONLINE__;
